@@ -537,28 +537,24 @@ const SHEET_ID = '1Yp-qQVfdTMaSJjDEQhgiG3xFCdfbLfC7';
 
 // ─── DATA LAYER ───────────────────────────────────────────────
 async function fetchSheet(gid) {
-  const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${gid}`;
+  const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&gid=${gid}`;
   const res = await fetch(url);
   const text = await res.text();
-  return parseCSV(text);
+  // gviz returns: google.visualization.Query.setResponse({...})
+  const json = JSON.parse(text.replace(/^[^(]+\(/, '').replace(/\);?\s*$/, ''));
+  return gvizToRows(json);
 }
 
-function parseCSV(text) {
-  const rows = [];
-  let row = [], cell = '', inQ = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === '"') { inQ = !inQ; continue; }
-    if (ch === ',' && !inQ) { row.push(cell.trim()); cell = ''; continue; }
-    if ((ch === '\n' || ch === '\r') && !inQ) {
-      if (ch === '\r' && text[i+1] === '\n') i++;
-      row.push(cell.trim()); rows.push(row); row = []; cell = '';
-      continue;
-    }
-    cell += ch;
-  }
-  if (cell || row.length) { row.push(cell.trim()); rows.push(row); }
-  return rows;
+function gvizToRows(json) {
+  const table = json.table;
+  if (!table || !table.rows) return [];
+  return table.rows.map(row =>
+    (table.cols || []).map((_, ci) => {
+      const cell = row.c && row.c[ci];
+      if (!cell || cell.v === null || cell.v === undefined) return '';
+      return String(cell.v).trim();
+    })
+  );
 }
 
 // ─── PARSE MATERIALS ─────────────────────────────────────────
