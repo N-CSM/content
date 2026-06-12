@@ -186,7 +186,7 @@ main{padding:16px;max-width:680px;margin:0 auto}
 <script>
 const API='https://script.google.com/macros/s/AKfycbx-LCgzF8SAdWp8rIMYV9ni1ff_gBRiz3K0dk6-xrGOqI8eLLG-BIlrqHAURnzYZPfREA/exec';
 const SHEET_ID='130JGzQP7YJ-rlvXkp2cRj0EBCjC1fN4S5oWqC8tqDwc';
-let allItems=[],activeAxis='all',activeAngleAxis='all',searchQ='';
+let allItems=[],activeAxis='all',activeAngleAxis='all',searchQ='',libraryFilter='all';
 
 async function apiGet(p){const r=await fetch(API+'?'+new URLSearchParams(p));return r.json();}
 async function apiPost(b){const r=await fetch(API,{method:'POST',body:JSON.stringify(b)});return r.json();}
@@ -207,7 +207,7 @@ function parseRows(rows){
     const r=rows[i];
     if(!r[0]||!/^\d+$/.test(String(r[0]))){if(String(r[1])==='開場類型')break;continue;}
     let flags={};try{flags=JSON.parse(r[7]||'{}');}catch(e){}
-    items.push({id:String(r[0]),axis:r[1]||'',question:r[2]||'',subQuestion:r[3]||'',answer:r[4]||'',coreLine:r[5]||'',extQ:r[6]||'',flags,type:'interview'});
+    items.push({id:String(r[0]),axis:r[1]||'',question:r[2]||'',subQuestion:r[3]||'',answer:r[4]||'',coreLine:r[5]||'',extQ:r[6]||'',flags,scriptContent:'',link:'',share:'',collect:'',type:'interview'});
   }
   while(i<rows.length){const r=rows[i];if(r&&r[1]==='開場類型'){i++;break;}i++;}
   for(;i<rows.length;i++){
@@ -239,10 +239,10 @@ function renderDashboard(){
   const today=new Date(),days=['日','一','二','三','四','五','六'];
   let html=`<div class="dash-greeting"><h2>${today.getMonth()+1}月${today.getDate()}日（週${days[today.getDay()]}）</h2><p>共 ${total} 則素材，${hasAns} 則已有回答內容</p></div>
   <div class="dash-grid">
-    <div class="stat-card accent"><div class="s-num">${total}</div><div class="s-label">素材總數</div></div>
-    <div class="stat-card"><div class="s-num">${hasAns}</div><div class="s-label">已有回答</div></div>
-    <div class="stat-card"><div class="s-num">${fbPub}</div><div class="s-label">FB 已發布</div></div>
-    <div class="stat-card"><div class="s-num">${vidPub}</div><div class="s-label">短影音已發</div></div>
+    <div class="stat-card accent" style="cursor:pointer" onclick="goToLibrary('all')"><div class="s-num">${total}</div><div class="s-label">素材總數 →</div></div>
+    <div class="stat-card" style="cursor:pointer" onclick="goToLibrary('hasAnswer')"><div class="s-num">${hasAns}</div><div class="s-label">已有回答 →</div></div>
+    <div class="stat-card" style="cursor:pointer" onclick="goToLibrary('fb')"><div class="s-num">${fbPub}</div><div class="s-label">FB 已發布 →</div></div>
+    <div class="stat-card" style="cursor:pointer" onclick="goToLibrary('video')"><div class="s-num">${vidPub}</div><div class="s-label">短影音已發 →</div></div>
   </div>`;
   if(empty.length){
     html+=`<div class="section-title">尚未填寫內容（${empty.length} 則）</div>`;
@@ -269,11 +269,16 @@ function renderLibrary(){
   const openTypes=[...new Set(allItems.filter(m=>m.type==='opening').map(m=>m.openType).filter(Boolean))];
   const chipEl=document.getElementById('filter-chips');chipEl.innerHTML='';
   [{val:'all',label:'全部'},...axes.map(a=>({val:a,label:a})),...openTypes.map(a=>({val:a,label:a}))].forEach(({val,label})=>{
-    const c=document.createElement('button');c.className='chip'+(activeAxis===val?' active':'');c.textContent=label;
-    c.onclick=()=>{activeAxis=val;renderLibrary();};chipEl.appendChild(c);
+    const c=document.createElement('button');c.className='chip'+(activeAxis===val&&libraryFilter==='all'?' active':'');c.textContent=label;
+    c.onclick=()=>{activeAxis=val;libraryFilter='all';renderLibrary();};chipEl.appendChild(c);
   });
   let items=allItems;
-  if(activeAxis!=='all')items=items.filter(m=>m.axis===activeAxis||m.openType===activeAxis);
+  if(libraryFilter==='hasAnswer')items=items.filter(m=>m.type==='interview'&&m.answer&&m.answer.length>20);
+  else if(libraryFilter==='fb')items=items.filter(m=>m.flags&&m.flags.fb);
+  else if(libraryFilter==='video')items=items.filter(m=>m.flags&&m.flags.video);
+  else{
+    if(activeAxis!=='all')items=items.filter(m=>m.axis===activeAxis||m.openType===activeAxis);
+  }
   if(searchQ){const q=searchQ.toLowerCase();items=items.filter(m=>[m.axis,m.question,m.subQuestion,m.answer,m.coreLine,m.openStart,m.openType].some(f=>f&&f.toLowerCase().includes(q)));}
   document.getElementById('results-info').textContent=`共 ${items.length} 則`;
   const container=document.getElementById('library-cards');
@@ -326,13 +331,21 @@ function buildInterviewBody(item){
     <div class="fmt-tab" onclick="switchFmt(this,'${item.id}','quote')">金句</div>
   </div>
   <div class="fmt-panel active" id="fmt-${item.id}-fb">
+    ${editableField(item,'subQuestion','標題',item.subQuestion,false)}
     ${editableField(item,'answer','FB 長文內容',item.answer,true)}
     ${editableField(item,'extQ','延伸問題',item.extQ,false)}
   </div>
   <div class="fmt-panel" id="fmt-${item.id}-script">
-    <div class="script-block" id="script-${item.id}">
-      ${lines.length?lines.map(l=>`<div class="script-line"><span class="script-lbl">${esc(l.label)}</span><span class="script-txt">${esc(l.text)}</span></div>`).join(''):'<div class="script-line"><span class="script-txt" style="color:var(--ink-faint)">填寫回答後自動生成腳本</span></div>'}
+    ${editableField(item,'scriptContent','短影音腳本內容',item.scriptContent,true)}
+    <div style="margin-top:4px;margin-bottom:14px">
+      <div style="font-size:11px;letter-spacing:.1em;color:var(--ink-faint);margin-bottom:8px">自動拆解預覽</div>
+      <div class="script-block" id="script-${item.id}">
+        ${lines.length?lines.map(l=>`<div class="script-line"><span class="script-lbl">${esc(l.label)}</span><span class="script-txt">${esc(l.text)}</span></div>`).join(''):'<div class="script-line"><span class="script-txt" style="color:var(--ink-faint)">填寫回答後自動生成腳本</span></div>'}
+      </div>
     </div>
+    ${editableField(item,'link','連結',item.link,false)}
+    ${editableField(item,'share','分享',item.share,false)}
+    ${editableField(item,'collect','收藏',item.collect,false)}
   </div>
   <div class="fmt-panel" id="fmt-${item.id}-quote">
     ${item.coreLine?`<div class="quote-block"><p>${esc(item.coreLine)}</p></div>`:''}
@@ -449,7 +462,7 @@ function renderSchedule(){
   body.innerHTML=ready.map((item,i)=>{
     const d=new Date();d.setDate(d.getDate()+i*3);
     const hF=item.flags&&item.flags.fb,hV=item.flags&&item.flags.video;
-    return `<div class="sched-item"><div class="sched-date"><div class="sd-m">${d.getMonth()+1}月</div><div class="sd-d">${d.getDate()}</div></div><div class="sched-info"><div class="sched-title">${esc(item.subQuestion||item.question||'—')}</div><div class="status-row">${item.axis?`<span class="tag ${item.axis}" style="font-size:11px">${item.axis}</span>`:''}<span class="status-pill ${hF?'published':'empty'}"><span class="dot"></span>FB${hF?'已發':'待發'}</span><span class="status-pill ${hV?'published':'empty'}"><span class="dot"></span>影音${hV?'已發':'待發'}</span></div></div></div>`;
+    return `<div class="sched-item" style="cursor:pointer" onclick="goToItem('${item.id}')"><div class="sched-date"><div class="sd-m">${d.getMonth()+1}月</div><div class="sd-d">${d.getDate()}</div></div><div class="sched-info"><div class="sched-title">${esc(item.subQuestion||item.question||'—')}</div><div class="status-row">${item.axis?`<span class="tag ${item.axis}" style="font-size:11px">${item.axis}</span>`:''}<span class="status-pill ${hF?'published':'empty'}"><span class="dot"></span>FB${hF?'已發':'待發'}</span><span class="status-pill ${hV?'published':'empty'}"><span class="dot"></span>影音${hV?'已發':'待發'}</span></div></div><div style="color:var(--accent);font-size:13px;flex-shrink:0;align-self:center">→</div></div>`;
   }).join('');
 }
 
@@ -480,6 +493,16 @@ function switchFmt(tabEl,itemId,fmt){
   body.querySelectorAll('.fmt-tab').forEach(t=>t.classList.remove('active'));
   body.querySelectorAll('.fmt-panel').forEach(p=>p.classList.remove('active'));
   tabEl.classList.add('active');const panel=document.getElementById(`fmt-${itemId}-${fmt}`);if(panel)panel.classList.add('active');
+}
+function goToLibrary(filter){
+  document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t=>t.classList.remove('active'));
+  document.querySelector('[data-tab="library"]').classList.add('active');
+  document.getElementById('tab-library').classList.add('active');
+  activeAxis='all';searchQ='';
+  // apply special filters
+  libraryFilter=filter;
+  renderLibrary();
 }
 function goToItem(itemId){
   document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
