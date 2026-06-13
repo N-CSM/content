@@ -325,13 +325,16 @@ function pubRowHTML(item){
 
 function buildInterviewBody(item){
   const lines=buildScript(item);
-  return `<div class="fmt-tabs">
+  return `
+  <div style="padding:12px 14px 0;border-bottom:1.5px solid var(--paper-mid)">
+    ${editableField(item,'subQuestion','標題',item.subQuestion,false)}
+  </div>
+  <div class="fmt-tabs">
     <div class="fmt-tab active" onclick="switchFmt(this,'${item.id}','fb')">FB長文</div>
     <div class="fmt-tab" onclick="switchFmt(this,'${item.id}','script')">短影音腳本</div>
     <div class="fmt-tab" onclick="switchFmt(this,'${item.id}','quote')">金句</div>
   </div>
   <div class="fmt-panel active" id="fmt-${item.id}-fb">
-    ${editableField(item,'subQuestion','標題',item.subQuestion,false)}
     ${editableField(item,'answer','FB 長文內容',item.answer,true)}
     ${editableField(item,'extQ','延伸問題',item.extQ,false)}
   </div>
@@ -404,6 +407,11 @@ async function saveEdit(itemId,field,fid){
   display.innerHTML=newVal?esc(newVal):'<span style="color:var(--ink-faint)">點此填寫</span>';
   cancelEdit(fid);
   if(field==='answer'||field==='coreLine'||field==='subQuestion'){
+    // update card header title if subQuestion changed
+    if(field==='subQuestion'){
+      const card=document.getElementById('card-'+itemId);
+      if(card){const kt=card.querySelector('.k-title');if(kt)kt.textContent=newVal||'（未填標題）';}
+    }
     const sp=document.getElementById('script-'+itemId);
     if(sp){const lines=buildScript(item);sp.innerHTML=lines.length?lines.map(l=>`<div class="script-line"><span class="script-lbl">${esc(l.label)}</span><span class="script-txt">${esc(l.text)}</span></div>`).join(''):'<div class="script-line"><span class="script-txt" style="color:var(--ink-faint)">填寫回答後自動生成腳本</span></div>';}
     const qp=document.getElementById('fmt-'+itemId+'-quote');
